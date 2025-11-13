@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Parking Assistant — A* Pathfinding</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    .grid-cell {
+      aspect-ratio: 1 / 1;
+      border-width: 2px;
+      border-radius: 0.375rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.2s ease;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 p-8">
+
+  <!-- Wider container for bigger grid -->
+  <div class="max-w-[1200px] mx-auto">
+    <div class="bg-white rounded-xl shadow-2xl p-8">
+      <h1 class="text-3xl font-bold text-gray-800 mb-2 flex items-center gap-3">
+        <i data-lucide="car" class="w-8 h-8 text-blue-600"></i>
+        AI Parking Assistant (A*)
+      </h1>
+      <p class="text-gray-600 mb-6">Smart A* navigation with random entry and larger grid layout.</p>
+
+      <div class="flex gap-4 mb-6 flex-wrap">
+        <button id="findBtn" class="px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors">
+          Find Parking Spot
+        </button>
+        <button id="resetBtn" class="px-6 py-3 bg-gray-700 text-white rounded-lg font-semibold hover:bg-gray-800 transition-colors">
+          Reset Parking Lot
+        </button>
+      </div>
+
+      <!-- Larger grid viewport -->
+      <div class="bg-gray-100 p-6 rounded-lg mb-6 flex justify-center">
+        <div id="gridContainer" class="grid gap-1 mx-auto" style="max-width: 1000px;"></div>
+      </div>
+
+      <!-- Legend -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-700">
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 bg-green-500 border-2 border-green-700 rounded"></div>
+          <span>Available</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 bg-red-500 border-2 border-red-700 rounded"></div>
+          <span>Occupied</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 bg-gray-700 rounded"></div>
+          <span>Road</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 bg-yellow-400 border-2 border-yellow-600 rounded"></div>
+          <span>Entry Point</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 bg-blue-200 rounded"></div>
+          <span>Path</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 bg-green-400 border-2 border-green-600 rounded flex items-center justify-center">
+            <i data-lucide="navigation" class="w-4 h-4 text-white"></i>
+          </div>
+          <span>Target Spot</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 bg-blue-600 rounded flex items-center justify-center">
+            <i data-lucide="car" class="w-4 h-4 text-white"></i>
+          </div>
+          <span>Your Car</span>
+        </div>
+      </div>
+
+      <div id="infoBox" class="mt-6 p-4 bg-blue-50 rounded-lg hidden">
+        <h3 class="font-semibold text-blue-900 mb-2">Navigation Info:</h3>
+        <p id="targetInfo" class="text-blue-800"></p>
+        <p id="pathInfo" class="text-blue-800"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    // Bigger grid for laptop view
+    const ROWS = 10;
+    const COLS = 16;
+
+    let entryPoint = { row: ROWS - 1, col: 0 };
+    let grid = [];
+    let targetSpot = null;
+    let path = [];
+    let currentPos = null;
+    let isAnimating = false;
+
+    const gridContainer = document.getElementById("gridContainer");
+    const infoBox = document.getElementById("infoBox");
+    const targetInfo = document.getElementById("targetInfo");
+    const pathInfo = document.getElementById("pathInfo");
+    const findBtn = document.getElementById("findBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    // Utility helpers
+    const keyOf = (r, c) => `${r},${c}`;
+    const parseKey = (k) => k.split(",").map(Number);
+
+    function getRandomEntryPoint() {
+      const edges = [];
+      for (let j = 0; j < COLS; j++) { edges.push({ row: 0, col: j }); edges.push({ row: ROWS - 1, col: j }); }
+      for (let i = 0; i < ROWS; i++) { edges.push({ row: i, col: 0 }); edges.push({ row: i, col: COLS - 1 }); }
+      return edges[Math.floor(Math.random() * edges.length)];
+    }
+
+    function initializeGrid() {
+      entryPoint = getRandomEntryPoint();
+
+      grid = Array.from({ length: ROWS }, () =>
+        Array.from({ length: COLS }, () => ({
+          occupied: Math.random() > 0.65,
+          isRoad: false,
+          isParking: true,
+        }))
+      );
+
+      // Define roads
+      for (let i = 0; i < ROWS; i++) {
+        for (let j = 0; j < COLS; j++) {
+          if (i === 0 || i === ROWS - 1 || j === 0 || j === COLS - 1) {
+            grid[i][j] = { occupied: false, isRoad: true, isParking: false };
+          }
+          if (j % 4 === 0 && j !== 0 && j !== COLS - 1) {
+            grid[i][j] = { occupied: false, isRoad: true, isParking: false };
+          }
+          if (i === Math.floor(ROWS / 2)) {
+            grid[i][j] = { occupied: false, isRoad: true, isParking: false };
+          }
+        }
+      }
+
+      targetSpot = null;
+      path = [];
+      currentPos = null;
+      renderGrid();
+    }
+
+    function renderGrid() {
+      gridContainer.style.gridTemplateColumns = `repeat(${COLS}, minmax(0, 1fr))`;
+      gridContainer.innerHTML = "";
+
+      for (let i = 0; i < ROWS; i++) {
+        for (let j = 0; j < COLS; j++) {
+          const div = document.createElement("div");
+          div.className = "grid-cell " + getCellColor(i, j);
+          div.innerHTML = getCellContent(i, j);
+          gridContainer.appendChild(div);
+        }
+      }
+      lucide.createIcons();
+    }
+
+    function getCellColor(i, j) {
+      if (currentPos !== null && path[currentPos]?.row === i && path[currentPos]?.col === j)
+        return "bg-blue-600";
+      if (targetSpot && targetSpot.row === i && targetSpot.col === j)
+        return "bg-green-400 border-green-600";
+      if (path.some(p => p.row === i && p.col === j))
+        return "bg-blue-200";
+      if (i === entryPoint.row && j === entryPoint.col)
+        return "bg-yellow-400 border-yellow-600";
+
+      const cell = grid[i][j];
+      if (cell.isRoad) return "bg-gray-700";
+      if (cell.occupied) return "bg-red-500 border-red-700";
+      return "bg-green-500 border-green-700";
+    }
+
+    function getCellContent(i, j) {
+      if (currentPos !== null && path[currentPos]?.row === i && path[currentPos]?.col === j)
+        return `<i data-lucide="car" class="w-4 h-4 text-white"></i>`;
+      if (i === entryPoint.row && j === entryPoint.col && currentPos === null)
+        return `<i data-lucide="car" class="w-4 h-4 text-gray-800"></i>`;
+      if (targetSpot && targetSpot.row === i && targetSpot.col === j)
+        return `<i data-lucide="navigation" class="w-4 h-4 text-white"></i>`;
+      if (grid[i][j].occupied && grid[i][j].isParking)
+        return `<i data-lucide="square" class="w-4 h-4 text-white"></i>`;
+      return "";
+    }
+
+    // A* Pathfinding
+    function heuristic(a, b) {
+      return Math.abs(a.row - b.row) + Math.abs(a.col - b.col);
+    }
+
+    function getNeighbors(node) {
+      const dirs = [
+        { dr: -1, dc: 0 }, { dr: 1, dc: 0 },
+        { dr: 0, dc: -1 }, { dr: 0, dc: 1 }
+      ];
+      const res = [];
+      for (const d of dirs) {
+        const nr = node.row + d.dr;
+        const nc = node.col + d.dc;
+        if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
+          res.push({ row: nr, col: nc });
+        }
+      }
+      return res;
+    }
+
+    function isWalkable(r, c, end) {
+      return grid[r][c].isRoad || (r === end.row && c === end.col);
+    }
+
+    function reconstructPath(cameFrom, currentKey) {
+      const totalPath = [];
+      while (currentKey) {
+        const [r, c] = parseKey(currentKey);
+        totalPath.unshift({ row: r, col: c });
+        currentKey = cameFrom.get(currentKey);
+      }
+      return totalPath;
+    }
+
+    function aStar(start, end) {
+      const startKey = keyOf(start.row, start.col);
+      const endKey = keyOf(end.row, end.col);
+
+      const openSet = new Set([startKey]);
+      const cameFrom = new Map();
+
+      const gScore = new Map([[startKey, 0]]);
+      const fScore = new Map([[startKey, heuristic(start, end)]]);
+
+      const lowestFScoreKey = () => {
+        let bestKey = null;
+        let bestVal = Infinity;
+        for (const k of openSet) {
+          const val = fScore.get(k) ?? Infinity;
+          if (val < bestVal) { bestVal = val; bestKey = k; }
+        }
+        return bestKey;
+      };
+
+      while (openSet.size) {
+        const currentKey = lowestFScoreKey();
+        const [cr, cc] = parseKey(currentKey);
+        if (currentKey === endKey) return reconstructPath(cameFrom, currentKey);
+
+        openSet.delete(currentKey);
+
+        for (const nb of getNeighbors({ row: cr, col: cc })) {
+          if (!isWalkable(nb.row, nb.col, end)) continue;
+
+          const nbKey = keyOf(nb.row, nb.col);
+          const tentativeG = (gScore.get(currentKey) ?? Infinity) + 1;
+
+          if (tentativeG < (gScore.get(nbKey) ?? Infinity)) {
+            cameFrom.set(nbKey, currentKey);
+            gScore.set(nbKey, tentativeG);
+            fScore.set(nbKey, tentativeG + heuristic(nb, end));
+            if (!openSet.has(nbKey)) openSet.add(nbKey);
+          }
+        }
+      }
+      return [];
+    }
+
+    // Finds the closest *reachable* parking spot
+    function findNearestReachableSpotWithAStar() {
+      const candidates = [];
+      for (let i = 0; i < ROWS; i++) {
+        for (let j = 0; j < COLS; j++) {
+          if (grid[i][j].isParking && !grid[i][j].occupied) {
+            const dist = Math.abs(i - entryPoint.row) + Math.abs(j - entryPoint.col);
+            candidates.push({ row: i, col: j, dist });
+          }
+        }
+      }
+      candidates.sort((a, b) => a.dist - b.dist);
+
+      for (const c of candidates) {
+        const p = aStar(entryPoint, c);
+        if (p.length > 0) return { spot: { row: c.row, col: c.col }, path: p };
+      }
+      return { spot: null, path: [] };
+    }
+
+    function animateCar(pathToAnimate) {
+      isAnimating = true;
+      currentPos = 0;
+      let index = 0;
+      const interval = setInterval(() => {
+        index++;
+        currentPos = index;
+        renderGrid();
+        if (index >= pathToAnimate.length - 1) {
+          clearInterval(interval);
+          setTimeout(() => {
+            isAnimating = false;
+            if (targetSpot) grid[targetSpot.row][targetSpot.col].occupied = true;
+            renderGrid();
+          }, 400);
+        }
+      }, 200);
+    }
+
+    function findParkingSpot() {
+      if (isAnimating) return;
+
+      const { spot, path: foundPath } = findNearestReachableSpotWithAStar();
+
+      if (!spot) {
+        alert("No reachable parking spots found!");
+        return;
+      }
+
+      targetSpot = spot;
+      path = foundPath;
+
+      if (path.length > 0) animateCar(path);
+      renderGrid();
+
+      infoBox.classList.remove("hidden");
+      targetInfo.textContent = `🎯 Target Spot: Row ${spot.row + 1}, Column ${spot.col + 1}`;
+      pathInfo.textContent = `📏 Path Length (A*): ${path.length} steps`;
+    }
+
+    findBtn.addEventListener("click", findParkingSpot);
+    resetBtn.addEventListener("click", initializeGrid);
+
+    initializeGrid();
+  </script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K-Map Logic Simulator</title>
+    <style>
+        /* Base Styling & Variables - Consistent with tool pages */
+        :root {
+            --primary: #4f46e5; /* Indigo-600 */
+            --secondary: #3730a3; /* Indigo-700 */
+            --dark-bg: #1f2937; /* Gray-800 */
+            --dark-card: #374151; /* Gray-700 */
+            --text-light: #f3f4f6; /* Gray-100 */
+            --font-family: 'Inter', sans-serif;
+        }
+        
+        body {
+            background-color: var(--dark-bg);
+            min-height: 100vh;
+            font-family: var(--font-family);
+            color: var(--text-light);
+            padding: 2rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            max-width: 600px;
+            text-align: center;
+        }
+
+        /* Header */
+        header h1 {
+            font-size: 3rem; 
+            font-weight: 800;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        header p {
+            color: var(--text-light);
+            font-size: 1.25rem;
+            margin-bottom: 3rem;
+        }
+
+        /* Navigation Grid */
+        .nav-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+
+        .nav-card {
+            background-color: var(--dark-card);
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .nav-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4);
+        }
+
+        .nav-card h2 {
+            font-size: 1.75rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .nav-link {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 0.5rem;
+            background-color: var(--primary);
+            color: white;
+            font-weight: 700;
+            text-decoration: none;
+            font-size: 1rem;
+            transition: background-color 0.2s;
+        }
+
+        .nav-link:hover {
+            background-color: var(--secondary);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <header>
+            <h1>K-Map Analyzer Tool </h1>
+            <p>Select the number of variables for your Boolean expression simplification.</p>
+        </header>
+
+        <main class="nav-grid">
+            
+            <div class="nav-card">
+                <h2>3 Variables (A, B, C)</h2>
+                <a href="three_variables.html" class="nav-link">3-Variable K-Map</a>
+            </div>
+
+            <div class="nav-card">
+                <h2>4 Variables (A, B, C, D)</h2>
+                <a href="four_variables.html" class="nav-link">4-Variable K-Map</a>
+            </div>
+
+        </main>
+    </div>
+
+</body>
+</html>

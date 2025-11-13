@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wumpus World Full Knowledge/Clickable Mode</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fc; }
+        .grid-4x4 {
+            display: grid;
+            grid-template-columns: repeat(4, 80px);
+            grid-template-rows: repeat(4, 80px);
+            border: 4px solid #3b82f6;
+            margin-bottom: 1rem;
+        }
+        .cell {
+            border: 1px solid #c0c0c0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.7rem;
+            font-weight: 600;
+            position: relative;
+            background-color: #e2e8f0;
+            transition: background-color 0.2s;
+            cursor: pointer; /* Enable clicking */
+        }
+        /* Grid states */
+        .visited { background-color: #fef3c7; } /* Light Yellow */
+        .safe-inferred { background-color: #d1fae5; } /* Light Green */
+        .agent { background-color: #3b82f6 !important; color: white; box-shadow: 0 0 10px rgba(59, 130, 246, 0.5); z-index: 10; }
+        
+        /* Permanent Visuals (Full Knowledge Mode) */
+        .wumpus-true { background-color: #fca5a5; } /* Light Red */
+        .pit-true { background-color: #9ca3af; } /* Gray */
+        .gold-true { background-color: #fde68a; } /* Light Gold */
+
+        .wumpus-true::after { content: '👹'; font-size: 1.5rem; position: absolute; }
+        .pit-true::after { content: '🕳️'; font-size: 1.5rem; position: absolute; }
+        .gold-true::after { content: '💰'; font-size: 1.5rem; position: absolute; }
+
+        /* Percepts (only visible on visited squares) */
+        .stench::before { content: '👃'; font-size: 1.2rem; position: absolute; top: 2px; left: 2px; }
+        .breeze::before { content: '🍃'; font-size: 1.2rem; position: absolute; top: 2px; right: 2px; }
+        .glitter::after { content: '✨'; font-size: 1.2rem; position: absolute; bottom: 2px; right: 2px; }
+        
+        /* Game End */
+        .wumpus-death { background-color: #ef4444 !important; color: white; }
+        .pit-death { background-color: #1f2937 !important; color: white; }
+        .win { background-color: #10b981 !important; color: white; }
+
+        /* Controls */
+        .control-button {
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.1s;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-6xl mx-auto bg-white p-6 rounded-xl shadow-2xl">
+        <h1 class="text-3xl font-bold text-center text-gray-800 mb-2">Wumpus World: Full Visibility Mode (Clickable)</h1>
+        
+
+        <div class="flex flex-col lg:flex-row gap-8">
+            
+            <!-- Grid and Controls -->
+            <div class="w-full lg:w-1/2 flex flex-col items-center">
+                <div id="wumpus-grid" class="grid-4x4 rounded-lg overflow-hidden">
+                    <!-- Grid cells inserted by JS -->
+                </div>
+            </div>
+
+            <!-- Info Panel and Logic -->
+            <div class="w-full lg:w-1/2 space-y-6">
+                
+                <div id="score-panel" class="p-4 rounded-lg bg-indigo-600 text-white shadow-xl">
+                    <h2 class="text-xl font-bold mb-1">Current Score: <span id="current-score" class="text-3xl font-extrabold ml-2">0</span></h2>
+                    <div class="text-sm">Arrow: <span id="arrow-count" class="font-bold">1</span> | Gold: <span id="inventory-status" class="font-bold">No</span></div>
+                </div>
+
+                <!-- Action Buttons integrated here -->
+                <div id="controls" class="w-full space-y-3 p-4 bg-gray-50 rounded-lg shadow-inner">
+                    <h2 class="text-xl font-bold text-gray-700 mb-2">Actions</h2>
+                    <div class="flex justify-between space-x-2">
+                        <button id="grabBtn" onclick="grabGold()" class="control-button bg-yellow-600 hover:bg-yellow-700 text-white w-1/3 disabled:opacity-50">Grab 💰</button>
+                        <button id="shootBtn" onclick="shootArrow()" class="control-button bg-red-600 hover:bg-red-700 text-white w-1/3 disabled:opacity-50">Shoot 🏹</button>
+                        <button id="climbBtn" onclick="climbOut()" class="control-button bg-blue-600 hover:bg-blue-700 text-white w-1/3 disabled:opacity-50">Climb Out 🧗</button>
+                    </div>
+                </div>
+
+                <div id="advice-panel" class="p-4 rounded-lg bg-blue-100 border-l-4 border-blue-500 shadow-md">
+                    <h2 class="text-xl font-bold text-blue-700 mb-2">Logical Advice:</h2>
+                    <p id="logical-advice" class="text-blue-900 text-lg">Agent ready. Analyze percepts and choose your first move.</p>
+                </div>
+
+                <div class="p-4 border border-gray-200 rounded-lg shadow-sm">
+                    <h2 class="text-xl font-bold text-gray-700 mb-2">Agent Status</h2>
+                    <div id="current-location" class="text-md font-semibold">Location: (1, 1)</div>
+                    <div id="percepts" class="text-lg font-bold mt-1">Percepts: None</div>
+                    <div id="bump-scream" class="text-sm mt-1 text-red-600 font-semibold"></div>
+                </div>
+
+                <div class="p-4 border border-gray-200 rounded-lg shadow-sm">
+                    <h2 class="text-xl font-bold text-gray-700 mb-2">Knowledge Base (Inferences)</h2>
+                    <ul id="knowledge-base" class="text-sm space-y-1 max-h-40 overflow-y-auto">
+                        <!-- Inferred logic added here -->
+                    </ul>
+                </div>
+                
+                <button onclick="initGame()" class="w-full py-3 bg-red-500 hover:bg-red-600 text-white font-bold rounded-lg shadow-md transition duration-200">
+                    Restart Game (New World)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GRID_SIZE = 4;
+        const PIT_PROBABILITY = 0.2; // ~3 pits total (4x4 grid)
+        
+        let grid = [];
+        let agent = {};
+        let gameState = {
+            score: 0,
+            hasArrow: 1,
+            hasGold: false,
+            isGameOver: false,
+            wumpusKilled: false,
+        };
+
+        // UI elements
+        const wumpusGridElement = document.getElementById('wumpus-grid');
+        const KBListElement = document.getElementById('knowledge-base');
+        const scoreElement = document.getElementById('current-score');
+        const arrowCountElement = document.getElementById('arrow-count');
+        const inventoryStatusElement = document.getElementById('inventory-status');
+        const currentLocationElement = document.getElementById('current-location');
+        const perceptsElement = document.getElementById('percepts');
+        const bumpScreamElement = document.getElementById('bump-scream');
+        const adviceElement = document.getElementById('logical-advice');
+        const grabBtn = document.getElementById('grabBtn');
+        const shootBtn = document.getElementById('shootBtn');
+        const climbBtn = document.getElementById('climbBtn');
+
+        // Direction mapping: 0=East (Right) - Used only for shooting logic
+        const DIRECTIONS = [{ dx: 1, dy: 0, icon: '➡️' }, { dx: 0, dy: -1, icon: '⬆️' }, { dx: -1, dy: 0, icon: '⬅️' }, { dx: 0, dy: 1, icon: '⬇️' }];
+        
+        // --- Utility & Setup Functions ---
+
+        const toDisplayCoords = (x, y) => `(${x + 1}, ${GRID_SIZE - y})`; // Maps (0,3) to (1,1) (bottom-left)
+        const toGridCoords = (displayX, displayY) => ({ x: displayX - 1, y: GRID_SIZE - displayY });
+
+        function getAdjacent(x, y) {
+            const adj = [];
+            const moves = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            for (const [dx, dy] of moves) {
+                const nx = x + dx;
+                const ny = y + dy;
+                if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+                    adj.push({ x: nx, y: ny });
+                }
+            }
+            return adj;
+        }
+
+        function isWall(x, y) {
+            return x < 0 || x >= GRID_SIZE || y < 0 || y >= GRID_SIZE;
+        }
+
+        function logToKB(logEntry, isProof = false) {
+            const li = document.createElement('li');
+            li.className = isProof ? 'text-red-700 font-bold' : 'text-gray-600';
+            li.innerHTML = logEntry;
+            KBListElement.prepend(li);
+        }
+
+        function updateScore(points) {
+            if (gameState.isGameOver && points !== -1000) return; // Don't deduct score after death/win
+            gameState.score += points;
+            scoreElement.textContent = gameState.score;
+        }
+
+        function createGridCell(x, y) {
+            const cellElement = document.createElement('div');
+            const display = toDisplayCoords(x, y);
+            cellElement.className = 'cell';
+            cellElement.id = `cell-${x}-${y}`;
+            cellElement.dataset.x = x;
+            cellElement.dataset.y = y;
+            cellElement.textContent = display;
+            
+            return cellElement;
+        }
+
+        function generateWorld() {
+            grid = Array.from({ length: GRID_SIZE }, () => 
+                Array.from({ length: GRID_SIZE }, () => ({
+                    wumpus: false, pit: false, gold: false,
+                    stench: false, breeze: false, glitter: false,
+                    visited: false, safe: false,
+                    KB_Wumpus: '?', KB_Pit: '?', 
+                }))
+            );
+            const startLoc = toGridCoords(1, 1);
+            let hazards = 0;
+
+            // 1. Place Wumpus (One only, not at start)
+            let wx, wy;
+            do {
+                wx = Math.floor(Math.random() * GRID_SIZE);
+                wy = Math.floor(Math.random() * GRID_SIZE);
+            } while (wx === startLoc.x && wy === startLoc.y);
+            grid[wx][wy].wumpus = true;
+
+            // 2. Place Gold (One only, not at start, not on Wumpus)
+            let gx, gy;
+            do {
+                gx = Math.floor(Math.random() * GRID_SIZE);
+                gy = Math.floor(Math.random() * GRID_SIZE);
+            } while ((gx === startLoc.x && gy === startLoc.y) || grid[gx][gy].wumpus);
+            grid[gx][gy].gold = true;
+
+            // 3. Place Pits (Random chance, not at start, not on Wumpus/Gold)
+            for (let x = 0; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    if ((x === startLoc.x && y === startLoc.y) || grid[x][y].wumpus || grid[x][y].gold) continue;
+                    if (Math.random() < PIT_PROBABILITY) {
+                        grid[x][y].pit = true;
+                        hazards++;
+                    }
+                }
+            }
+
+            // 4. Set Percepts (Stench, Breeze, Glitter)
+            grid.forEach((row, x) => row.forEach((cell, y) => {
+                getAdjacent(x, y).forEach(c => {
+                    if (grid[c.x][c.y].wumpus) cell.stench = true;
+                    if (grid[c.x][c.y].pit) cell.breeze = true;
+                });
+                if (cell.gold) cell.glitter = true;
+            }));
+
+            // Initial KB: Start square is safe
+            grid[startLoc.x][startLoc.y].safe = true;
+            grid[startLoc.x][startLoc.y].visited = true;
+            grid[startLoc.x][startLoc.y].KB_Wumpus = 'N';
+            grid[startLoc.x][startLoc.y].KB_Pit = 'N';
+        }
+
+        // --- Core Game Logic ---
+
+        function logicalInference(x, y) {
+            const cell = grid[x][y];
+            const adjCells = getAdjacent(x, y);
+            
+            // Rule 1: Safe Inference (No Stench AND No Breeze)
+            if (!cell.stench && !cell.breeze) {
+                adjCells.forEach(c => {
+                    if (grid[c.x][c.y].KB_Wumpus === '?') {
+                        grid[c.x][c.y].KB_Wumpus = 'N'; 
+                        logToKB(`INF: Square ${toDisplayCoords(c.x, c.y)} is Wumpus-Safe because no Stench was found at ${toDisplayCoords(x, y)}.`);
+                    }
+                    if (grid[c.x][c.y].KB_Pit === '?') {
+                        grid[c.x][c.y].KB_Pit = 'N'; 
+                        logToKB(`INF: Square ${toDisplayCoords(c.x, c.y)} is Pit-Safe because no Breeze was found at ${toDisplayCoords(x, y)}.`);
+                    }
+                });
+            } else {
+                // Rule 2a: Wumpus Proof by Elimination (Stench Percept)
+                if (cell.stench && !gameState.wumpusKilled) {
+                    let unknownWumpusCandidates = adjCells.filter(c => grid[c.x][c.y].KB_Wumpus === '?');
+                    if (unknownWumpusCandidates.length === 1) {
+                        const wumpusCand = unknownWumpusCandidates[0];
+                        grid[wumpusCand.x][wumpusCand.y].KB_Wumpus = 'Y'; 
+                        logToKB(`WUMPUS PROOF: The Wumpus MUST be at ${toDisplayCoords(wumpusCand.x, wumpusCand.y)} by elimination.`, true);
+                    }
+                }
+                
+                // Rule 2b: Pit Proof by Elimination (Breeze Percept)
+                if (cell.breeze) {
+                    let unknownPitCandidates = adjCells.filter(c => grid[c.x][c.y].KB_Pit === '?');
+                    if (unknownPitCandidates.length === 1) {
+                        const pitCand = unknownPitCandidates[0];
+                        grid[pitCand.x][pitCand.y].KB_Pit = 'Y'; 
+                        logToKB(`PIT PROOF: A Pit MUST be at ${toDisplayCoords(pitCand.x, pitCand.y)} by elimination.`, true);
+                    }
+                }
+            }
+
+            // Update 'safe' status for all cells proven NOT to have Wumpus OR Pit
+            grid.forEach((row, i) => row.forEach((currentCell, j) => {
+                if (currentCell.KB_Wumpus === 'N' && currentCell.KB_Pit === 'N') {
+                     currentCell.safe = true;
+                }
+            }));
+        }
+
+        function provideLogicalAdvice() {
+            const x = agent.x;
+            const y = agent.y;
+            const adj = getAdjacent(x, y);
+            let safeUnvisited = [];
+            let provenHazards = [];
+
+            adj.forEach(c => {
+                const cell = grid[c.x][c.y];
+                const display = toDisplayCoords(c.x, c.y);
+
+                if (!cell.visited) {
+                    // Check if proven safe or proven hazardous in the KB
+                    if (cell.safe) { safeUnvisited.push(display); }
+                    if (cell.KB_Wumpus === 'Y' || cell.KB_Pit === 'Y') { provenHazards.push(display); }
+                }
+            });
+
+            if (safeUnvisited.length > 0) {
+                adviceElement.textContent = `**SAFE MOVE:** Logically proven safe paths available at: ${safeUnvisited.join(' / ')}. Move there next!`;
+            } else if (provenHazards.length > 0) {
+                adviceElement.textContent = `**DANGER:** Hazards PROVEN at ${provenHazards.join(' / ')}. Do NOT move there. Consider shooting or backtracking.`;
+            } else {
+                adviceElement.textContent = `**RISK:** No logically safe moves found. Backtrack or explore an unproven square cautiously.`;
+            }
+        }
+
+        function updateDisplay() {
+            const { x, y } = agent;
+            const cell = grid[x][y];
+            
+            wumpusGridElement.querySelectorAll('.cell').forEach(el => {
+                const i = parseInt(el.dataset.x);
+                const j = parseInt(el.dataset.y);
+                const c = grid[i][j];
+                
+                el.classList.remove('agent', 'visited', 'safe-inferred', 'stench', 'breeze', 'glitter', 'wumpus-death', 'pit-death', 'win', 'wumpus-true', 'pit-true', 'gold-true');
+                el.textContent = toDisplayCoords(i, j);
+
+                // --- Full Knowledge/Debug Display ---
+                if (c.wumpus) el.classList.add('wumpus-true');
+                if (c.pit) el.classList.add('pit-true');
+                if (c.gold) el.classList.add('gold-true');
+                // ------------------------------------
+
+                if (c.visited) el.classList.add('visited');
+                if (c.safe) el.classList.add('safe-inferred');
+                
+                // Show percepts only on visited squares
+                if (c.visited) {
+                    if (c.stench && !gameState.wumpusKilled) el.classList.add('stench');
+                    if (c.breeze) el.classList.add('breeze');
+                    if (c.glitter) el.classList.add('glitter');
+                }
+                
+                // Game Over effects
+                if (gameState.isGameOver) {
+                    if (el.classList.contains('wumpus-death')) el.textContent = 'EATEN';
+                    if (el.classList.contains('pit-death')) el.textContent = 'TRAPPED';
+                    if (el.classList.contains('win')) el.textContent = 'WIN!';
+                    wumpusGridElement.removeEventListener('click', gridClickHandler);
+                }
+            });
+
+            // Set Agent location
+            const agentEl = document.getElementById(`cell-${x}-${y}`);
+            if (agentEl) {
+                agentEl.classList.remove('wumpus-true', 'pit-true', 'gold-true'); // Agent hides background content
+                agentEl.classList.add('agent');
+                agentEl.innerHTML = `<span class="text-3xl">🕵️‍♂️</span>`;
+            }
+
+            // Update Status Panel
+            currentLocationElement.textContent = `Location: ${toDisplayCoords(x, y)}`;
+            
+            const percepts = [];
+            if (cell.stench && !gameState.wumpusKilled) percepts.push('Stench 👃');
+            if (cell.breeze) percepts.push('Breeze 🍃');
+            if (cell.glitter) percepts.push('Glitter ✨');
+            perceptsElement.textContent = `Percepts: ${percepts.join(', ') || 'None'}`;
+            
+            // NOTE: Removed all button disabling logic to fulfill user request. Buttons are always enabled.
+
+            inventoryStatusElement.textContent = gameState.hasGold ? 'YES 💰' : 'No';
+            arrowCountElement.textContent = gameState.hasArrow;
+        }
+
+        function checkHazards(x, y) {
+            const cell = grid[x][y];
+            let message = '';
+
+            if (cell.wumpus && !gameState.wumpusKilled) {
+                message = `💀 GAME OVER! Eaten by the Wumpus at ${toDisplayCoords(x, y)}.`;
+                document.getElementById(`cell-${x}-${y}`).classList.add('wumpus-death');
+                updateScore(-1000);
+            } else if (cell.pit) {
+                message = `⚰️ GAME OVER! Fell into a Pit at ${toDisplayCoords(x, y)}.`;
+                document.getElementById(`cell-${x}-${y}`).classList.add('pit-death');
+                updateScore(-1000);
+            } else {
+                return false; // Not dead
+            }
+
+            gameState.isGameOver = true;
+            adviceElement.textContent = message;
+            logToKB(`**GAME OVER:** ${message}`, true);
+            return true;
+        }
+
+        // --- Agent Actions ---
+
+        function handleMove(newX, newY) {
+            if (gameState.isGameOver) {
+                bumpScreamElement.textContent = 'Game Over. Cannot move.';
+                return;
+            }
+            
+            // Check for adjacency (only adjacent clicks are moves)
+            const isAdjacent = getAdjacent(agent.x, agent.y).some(c => c.x === newX && c.y === newY);
+            if (!isAdjacent) {
+                bumpScreamElement.textContent = 'Illegal Move: Must click an adjacent square.';
+                return;
+            }
+
+            updateScore(-1); // Action cost
+            bumpScreamElement.textContent = ''; // Clear previous bump/scream messages
+
+            agent.x = newX;
+            agent.y = newY;
+            grid[newX][newY].visited = true;
+
+            if (checkHazards(newX, newY)) {
+                 updateDisplay();
+                 return;
+            }
+            
+            // Re-apply logic and advice after moving
+            logicalInference(newX, newY);
+            provideLogicalAdvice();
+            updateDisplay();
+        }
+
+        function grabGold() {
+            if (gameState.isGameOver) {
+                bumpScreamElement.textContent = 'Game Over. Cannot grab.';
+                return;
+            }
+            updateScore(-1); // Action cost
+            bumpScreamElement.textContent = '';
+
+            const cell = grid[agent.x][agent.y];
+            if (gameState.hasGold) {
+                bumpScreamElement.textContent = 'Action Failed: Already carrying the Gold.';
+                logToKB('ACTION: Attempted to grab, but agent already has the Gold.', false);
+                return;
+            }
+
+            if (cell.glitter && cell.gold) {
+                // APPLY +1000 BONUS HERE
+                updateScore(1000); 
+                
+                gameState.hasGold = true;
+                cell.gold = false;
+                cell.glitter = false;
+                logToKB('ACTION: Grabbed the Gold! +1000 points awarded. New Goal: Climb Out at (1, 1).', true);
+                adviceElement.textContent = '**SUCCESS!** Gold secured. Climb out at (1, 1).';
+            } else {
+                bumpScreamElement.textContent = 'Action Failed: Nothing to grab here.';
+                logToKB('ACTION: Attempted to grab, but no glitter/gold was present.', false);
+            }
+            updateDisplay();
+        }
+
+        function shootArrow() {
+            if (gameState.isGameOver) {
+                bumpScreamElement.textContent = 'Game Over. Cannot shoot.';
+                return;
+            }
+            
+            if (gameState.hasArrow === 0) {
+                bumpScreamElement.textContent = 'Action Failed: No arrows remaining.';
+                logToKB('ACTION: Attempted to shoot, but agent has no arrows.', true);
+                return;
+            }
+            
+            updateScore(-10); // Shoot cost
+            bumpScreamElement.textContent = '';
+
+            gameState.hasArrow = 0;
+            const { x, y } = agent;
+            let wumpusKilledThisTurn = false;
+            
+            // 1. Check all adjacent squares for the Wumpus (New Logic: "Around Wumpus")
+            const adjacentCells = getAdjacent(x, y);
+            
+            for (const { x: targetX, y: targetY } of adjacentCells) {
+                if (grid[targetX][targetY].wumpus) {
+                    // Wumpus found adjacent! Kill it.
+                    gameState.wumpusKilled = true;
+                    grid[targetX][targetY].wumpus = false;
+                    wumpusKilledThisTurn = true;
+
+                    logToKB(`**SCREAM!** The Wumpus was killed at ${toDisplayCoords(targetX, targetY)} by shooting into the adjacent room.`, true);
+                    bumpScreamElement.textContent = 'SCREAM! The Wumpus is dead.';
+                    
+                    // Remove all stench percepts globally
+                    grid.forEach((row, i) => row.forEach((c, j) => {
+                        c.stench = false;
+                    }));
+                    
+                    // Break after finding/killing the Wumpus
+                    break; 
+                }
+            }
+
+            if (!wumpusKilledThisTurn) {
+                // 2. If no Wumpus was adjacent, it's a general miss.
+                logToKB('ACTION: Shot arrow, Wumpus was not adjacent. Arrow lost.', true);
+                bumpScreamElement.textContent = 'Shot fired. Missed.';
+            }
+            
+            // Re-run logic to remove stench if Wumpus was killed
+            logicalInference(x, y); 
+            updateDisplay();
+        }
+
+        function climbOut() {
+            if (gameState.isGameOver) {
+                bumpScreamElement.textContent = 'Game Over. Cannot climb out.';
+                return;
+            }
+            updateScore(-1); // Action cost
+            bumpScreamElement.textContent = '';
+            
+            const startLoc = toGridCoords(1, 1);
+            if (agent.x === startLoc.x && agent.y === startLoc.y) {
+                gameState.isGameOver = true;
+                let finalMessage = "Game Over. Climbed out.";
+
+                if (gameState.hasGold) {
+                    finalMessage = `VICTORY! Gold Secured and Climbed Out! Final Score: ${gameState.score}.`;
+                    document.getElementById(`cell-${startLoc.x}-${startLoc.y}`).classList.add('win');
+                } else {
+                    finalMessage = `Game Over. Climbed Out without Gold. Final Score: ${gameState.score}.`;
+                }
+                
+                adviceElement.textContent = finalMessage;
+                logToKB(finalMessage, true);
+                
+            } else {
+                bumpScreamElement.textContent = 'Action Failed: Must be at (1, 1) to climb out.';
+                logToKB('ACTION: Cannot climb out here. Must be at (1, 1).', false);
+            }
+            updateDisplay();
+        }
+        
+        function gridClickHandler(event) {
+            const target = event.target.closest('.cell');
+            if (target && !gameState.isGameOver) {
+                const x = parseInt(target.dataset.x);
+                const y = parseInt(target.dataset.y);
+                
+                // Only allow movement if the click is on a different cell
+                if (x !== agent.x || y !== agent.y) {
+                    handleMove(x, y);
+                }
+            }
+        }
+
+        // --- Initialization ---
+
+        function initGame() {
+            // Reset state
+            gameState = { score: 0, hasArrow: 1, hasGold: false, isGameOver: false, wumpusKilled: false };
+            agent = { x: toGridCoords(1, 1).x, y: toGridCoords(1, 1).y, direction: 0 }; // Start (1,1) facing East
+            
+            // Reset UI
+            wumpusGridElement.innerHTML = '';
+            KBListElement.innerHTML = '';
+            bumpScreamElement.textContent = '';
+            adviceElement.textContent = 'Agent initialized. Begin exploration!';
+            scoreElement.textContent = '0';
+            
+            // Generate and render the world
+            generateWorld();
+
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    wumpusGridElement.appendChild(createGridCell(x, y));
+                }
+            }
+            
+            // Initial move (to set starting percepts and update KB for (1,1))
+            // No score deduction on initial placement
+            logicalInference(agent.x, agent.y);
+            provideLogicalAdvice();
+            updateDisplay();
+            
+            wumpusGridElement.addEventListener('click', gridClickHandler);
+        }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>

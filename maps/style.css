@@ -1,0 +1,49 @@
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    display: flex;
+}
+
+#map {
+    height: 100vh;
+    width: 75%; /* Map takes 75% of the screen */
+}
+
+#sidebar {
+    width: 25%; /* Sidebar takes 25% */
+    padding: 20px;
+    box-sizing: border-box;
+    background-color: #f4f4f4;
+    border-left: 1px solid #ccc;
+    overflow-y: auto;
+}
+
+h1 {
+    color: #4CAF50; /* Green */
+}
+
+#calculate-btn {
+    display: block;
+    width: 100%;
+    padding: 10px;
+    margin: 15px 0;
+    background-color: #007BFF;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 1em;
+}
+
+#calculate-btn:hover {
+    background-color: #0056b3;
+}
+
+#route-list {
+    padding-left: 20px;
+}
+
+.collected {
+    text-decoration: line-through;
+    color: gray;
+}

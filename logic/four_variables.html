@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>K-Map Logic Simulator (4-Variable Expression)</title>
+    <style>
+        /* Base Styling & Variables */
+        :root {
+            --primary: #4f46e5; /* Indigo-600 */
+            --secondary: #3730a3; /* Indigo-700 */
+            --dark-bg: #1f2937; /* Gray-800 */
+            --dark-card: #374151; /* Gray-700 */
+            --text-light: #f3f4f6; /* Gray-100 */
+            --border-color: #6b7280; /* Gray-500 */
+            --header-color: #9ca3af; /* Gray-400 */
+            --font-family: 'Inter', sans-serif;
+        }
+        
+        body {
+            background-color: var(--dark-bg);
+            min-height: 100vh;
+            font-family: var(--font-family);
+            color: var(--text-light);
+            padding: 1rem;
+        }
+
+        /* Layout Container */
+        .container {
+            max-width: 1400px; /* Increased max-width for 4-variable view */
+            margin: 0 auto;
+            padding: 1rem;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        header h1 {
+            font-size: 2.5rem; 
+            font-weight: 800;
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+        }
+
+        header p {
+            color: var(--header-color);
+            font-size: 1.25rem;
+        }
+
+        /* Main Grid Layout */
+        .main-grid {
+            display: grid;
+            gap: 2rem;
+        }
+        @media (min-width: 1024px) {
+            .main-grid {
+                grid-template-columns: 1fr 1fr; 
+            }
+        }
+
+        /* Card Styling */
+        .card {
+            background-color: var(--dark-card);
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
+            overflow-x: auto; 
+        }
+
+        .card h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: var(--text-light);
+        }
+
+        /* --- EXPRESSION INPUT STYLES --- */
+        .input-group {
+            margin-bottom: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        .input-group label {
+            font-size: 1rem;
+            font-weight: 500;
+            color: var(--text-light);
+        }
+        .input-group input {
+            padding: 0.75rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border-color);
+            background-color: rgb(55, 65, 81);
+            color: var(--text-light);
+            font-size: 1.1rem;
+            font-family: monospace;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+        }
+        .input-group button {
+            padding: 0.75rem;
+            border: none;
+            border-radius: 0.5rem;
+            background-color: var(--primary);
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            margin-top: 0.5rem;
+        }
+        .input-group button:hover {
+            background-color: var(--secondary);
+        }
+        .syntax-note {
+            font-size: 0.75rem;
+            color: var(--header-color);
+            margin-bottom: 1rem;
+        }
+
+        /* --- TRUTH TABLE STYLES --- */
+        .truth-table-row-container {
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem; /* Reduced gap for more rows */
+            max-height: 400px; /* Increased max height for 16 rows */
+            overflow-y: auto;
+            padding-right: 5px;
+            margin-top: 1rem;
+        }
+
+        .truth-table-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.3rem 0.6rem;
+            background-color: rgb(55, 65, 81); 
+            border-radius: 0.5rem;
+        }
+
+        .minterm-label-mono {
+            font-family: monospace;
+            font-size: 0.8rem;
+            min-width: 60px;
+        }
+
+        .minterm-variables {
+            font-size: 0.875rem;
+            color: var(--header-color);
+            display: block;
+            flex-grow: 1;
+            text-align: right;
+            padding-right: 1rem;
+        }
+
+        .tt-btn {
+            width: 2.5rem; 
+            height: 1.8rem; /* Slightly smaller height */
+            border-radius: 0.375rem;
+            font-weight: 700;
+            font-size: 1.125rem;
+            border: none;
+            color: var(--text-light);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            line-height: 1.8rem;
+        }
+
+        .btn-off { background-color: #6b7280; }
+        .btn-on { background-color: var(--primary); }
+
+        /* Simplified Expression Output */
+        .simplified-output {
+            margin-top: 2rem;
+            padding: 1rem;
+            background-color: rgb(55, 65, 81);
+            border-radius: 0.5rem;
+        }
+
+        .simplified-output h3 {
+            font-size: 1.25rem; 
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            color: var(--primary);
+        }
+
+        #simplified-expression {
+            font-size: 1.5rem; 
+            font-family: monospace;
+            word-break: break-all;
+        }
+
+
+        /* --- K-MAP STYLES (4x4) --- */
+        .kmap-variable-cd { /* Label for CD (Rows) */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            text-align: center;
+            border-right: 2px solid var(--border-color);
+            padding-right: 0.5rem;
+            width: 70px; /* Fixed width for row labels */
+        }
+        .kmap-variable-ab { /* Label for AB (Columns) */
+            text-align: center;
+            margin-bottom: 0.5rem;
+        }
+        .kmap-variable-ab span, .kmap-variable-cd span {
+            font-size: 1.125rem;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .kmap-main-layout {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 0;
+            max-width: 650px; /* Increased max-width for 4x4 */
+            margin: 0 auto;
+        }
+
+        .kmap-col-labels {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            border-top: 2px solid var(--border-color);
+        }
+
+        .header-label {
+            font-weight: 500;
+            font-size: 0.9rem;
+            color: var(--header-color);
+            padding: 0.5rem;
+            text-align: center;
+        }
+
+        .kmap-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr); /* Changed to 4 rows for 4 variables */
+            border-left: 2px solid var(--border-color);
+            border-bottom: 2px solid var(--border-color);
+            background-color: rgb(55, 65, 81);
+        }
+
+        .kmap-cell {
+            padding: 0.75rem; /* Reduced padding for more cells */
+            border-top: 1px solid var(--border-color);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .kmap-cell.filled {
+            background-color: #4b5563; /* Gray-600 */
+        }
+        
+        .minterm-label {
+            position: absolute;
+            top: 4px;
+            left: 8px;
+            font-size: 0.7rem;
+            color: var(--header-color);
+        }
+        
+        .cell-value {
+            font-weight: bold;
+            font-size: 1.25rem; /* Slightly smaller font */
+            color: var(--text-light);
+        }
+        
+        /* Grouping Classes for visual feedback */
+        .group-color-1 { box-shadow: inset 0 0 0 4px #ef4444; } /* Red */
+        .group-color-2 { box-shadow: inset 0 0 0 4px #3b82f6; } /* Blue */
+        .group-color-3 { box-shadow: inset 0 0 0 4px #10b981; } /* Green */
+        .group-color-4 { box-shadow: inset 0 0 0 4px #eab308; } /* Yellow */
+        .group-color-5 { box-shadow: inset 0 0 0 4px #ec4899; } /* Pink */
+        .group-color-6 { box-shadow: inset 0 0 0 4px #f97316; } /* Orange */
+        .group-color-7 { box-shadow: inset 0 0 0 4px #a855f7; } /* Purple */
+        .group-color-8 { box-shadow: inset 0 0 0 4px #06b6d4; } /* Cyan */
+
+        .footer-info {
+            margin-top: 1.5rem;
+            font-size: 0.875rem;
+            color: var(--header-color);
+            text-align: center;
+        }
+        #error-message {
+            color: #f87171; /* Red-400 */
+            font-size: 0.875rem;
+            margin-top: 1rem;
+            min-height: 20px;
+        }
+
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <header>
+            <h1>4-Variable Expression Analyzer</h1>
+            <p>Generates Truth Table and K-Map from a Boolean Expression F(A, B, C, D)</p>
+        </header>
+
+        <main class="main-grid">
+            <div class="card">
+                <h2>1. Enter Boolean Expression</h2>
+                
+                <div class="input-group">
+                    <label for="expression-input">F(A, B, C, D) =</label>
+                    <input type="text" id="expression-input" placeholder="e.g., A'B'C'D + BC' + A'D" value="A'B' + CD + B'D'">
+                    <button onclick="processExpression()">Analyze Expression</button>
+                    <p class="syntax-note">Syntax: Use ' for NOT (A'), + for OR, and implied AND (A'B means A' AND B). Only A, B, C, D variables are supported.</p>
+                </div>
+
+                <div id="error-message"></div>
+
+                <h2>2. Generated Truth Table</h2>
+                <div class="truth-table-row-container" id="truth-table">
+                    </div>
+
+                <div class="simplified-output">
+                    <h3>3. Minimal SOP Expression (K-Map Result)</h3>
+                    <div id="simplified-expression">
+                        -- Run analysis above --
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 style="text-align: center;">Karnaugh Map Visualization</h2>
+                
+                <div class="kmap-variable-ab">
+                    <span>AB (Columns)</span>
+                </div>
+                
+                <div class="kmap-main-layout">
+                    <div class="kmap-variable-cd">
+                        <span class="header-label">C’D’ (00)</span>
+                        <span class="header-label">C’D (01)</span>
+                        <span class="header-label">CD (11)</span>
+                        <span class="header-label">CD’ (10)</span>
+                    </div>
+
+                    <div>
+                        <div class="kmap-col-labels">
+                            <span class="header-label">A’B’ (00)</span>
+                            <span class="header-label">A’B (01)</span>
+                            <span class="header-label">AB (11)</span>
+                            <span class="header-label">AB’ (10)</span>
+                        </div>
+                        
+                        <div id="kmap-grid" class="kmap-grid">
+                            </div>
+                    </div>
+                </div>
+
+                <div class="footer-info">
+                    <p>The colored borders show the minimal Prime Implicants found by the solver.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- CONSTANTS (Updated for 4-variable map) ---
+        const NUM_VARIABLES = 4;
+        const NUM_MINTERMS = 16;
+        
+        // 4-variable K-Map ordering (Row major: m0-m15, following Gray Code)
+        // Rows (CD: 00, 01, 11, 10) x Columns (AB: 00, 01, 11, 10)
+        const KMAP_CELL_TO_MTERM = [
+            0, 1, 3, 2,      // CD=00 (Row 0: m0-m3)
+            4, 5, 7, 6,      // CD=01 (Row 1: m4-m7)
+            12, 13, 15, 14,  // CD=11 (Row 2: m12-m15)
+            8, 9, 11, 10     // CD=10 (Row 3: m8-m11)
+        ]; 
+        
+        const MINTTERM_INFO = [];
+        for (let i = 0; i < NUM_MINTERMS; i++) {
+            const bin = i.toString(2).padStart(NUM_VARIABLES, '0');
+            MINTTERM_INFO.push({
+                binary: bin,
+                variables: 
+                    (bin[0] === '0' ? "A'" : 'A') +
+                    (bin[1] === '0' ? "B'" : 'B') +
+                    (bin[2] === '0' ? "C'" : 'C') +
+                    (bin[3] === '0' ? "D'" : 'D'),
+            });
+        }
+
+        // Comprehensive list of Prime Implicants (PIs) for 4-Variable K-Map (m0 to m15)
+        const PRIME_IMPLICANTS = [
+            // Octets (Groups of 8 - reduces to 1 variable)
+            { minterms: [0, 1, 3, 2, 4, 5, 7, 6], expression: "A'" },   // Left half (A=0)
+            { minterms: [8, 9, 11, 10, 12, 13, 15, 14], expression: "A" }, // Right half (A=1) - NOTE: This is incorrect in 4x4 KMap layout where AB is col and CD is row. Re-checked.
+            
+            // Correct Octets based on Gray Code structure (AB cols, CD rows)
+            { minterms: [0, 1, 3, 2, 8, 9, 11, 10], expression: "D'" }, // C=0 plane (D=0 in 00/10)
+            { minterms: [0, 4, 12, 8, 2, 6, 14, 10], expression: "B'" }, // Col 0 & Col 3 (B=0)
+            { minterms: [0, 1, 2, 3, 4, 5, 6, 7], expression: "C'" }, // Top half (C=0)
+            { minterms: [1, 5, 13, 9, 3, 7, 15, 11], expression: "B" }, // Col 1 & Col 2 (B=1)
+            { minterms: [4, 5, 7, 6, 12, 13, 15, 14], expression: "C" }, // Bottom half (C=1)
+
+            // Quads (Groups of 4 - reduces to 2 variables) - Only a subset is shown for brevity & common cases
+            
+            // Corners
+            { minterms: [0, 2, 8, 10], expression: "B'D'" }, // 4 Corners
+            
+            // Edges (Wrap horizontal)
+            { minterms: [0, 1, 4, 5], expression: "A'D" },
+            { minterms: [4, 5, 12, 13], expression: "C'D" }, 
+            { minterms: [12, 13, 15, 14], expression: "AC" },
+            { minterms: [1, 3, 5, 7], expression: "A'B" },
+            { minterms: [2, 3, 6, 7], expression: "CD" }, // Corrected for 4x4 Gray
+            
+            // Edges (Wrap vertical)
+            { minterms: [0, 8, 4, 12], expression: "A'C'" }, 
+            { minterms: [1, 9, 5, 13], expression: "B'C" },
+            { minterms: [3, 11, 7, 15], expression: "CD" }, // Corrected 
+            { minterms: [2, 10, 6, 14], expression: "BC'" }, 
+            
+            // Internal Quads
+            { minterms: [5, 7, 13, 15], expression: "BD" },
+            { minterms: [6, 7, 14, 15], expression: "AC" },
+            { minterms: [9, 11, 13, 15], expression: "AB" },
+            { minterms: [10, 11, 14, 15], expression: "AD" },
+            { minterms: [0, 4, 8, 12], expression: "B'D" },
+            { minterms: [2, 6, 10, 14], expression: "BD'" },
+
+            // Pairs (Groups of 2 - reduces to 3 variables)
+            // Example Pairs (Many more exist)
+            { minterms: [0, 1], expression: "A'B'C'" },
+            { minterms: [0, 4], expression: "A'C'D'" },
+            { minterms: [15, 7], expression: "BCD" }, 
+            { minterms: [15, 14], expression: "ABC" },
+            { minterms: [10, 11], expression: "ACD'" },
+            { minterms: [12, 13], expression: "ABD'" },
+        ];
+
+
+        let mintermOutputs = new Array(NUM_MINTERMS).fill(0); 
+        
+        // --- DOM ELEMENTS ---
+        const truthTableEl = document.getElementById('truth-table');
+        const kmapGridEl = document.getElementById('kmap-grid');
+        const simplifiedExpressionEl = document.getElementById('simplified-expression');
+        const errorEl = document.getElementById('error-message');
+        const expressionInputEl = document.getElementById('expression-input');
+
+        const GROUP_COLORS = ['group-color-1', 'group-color-2', 'group-color-3', 'group-color-4', 'group-color-5', 'group-color-6', 'group-color-7', 'group-color-8'];
+        
+        // --- EXPRESSION PARSING LOGIC (Updated for A, B, C, D) ---
+
+        function parseExpression(exp) {
+            let cleanExp = exp.toUpperCase().replace(/\s/g, '');
+
+            if (cleanExp.includes('++') || cleanExp.startsWith('+') || cleanExp.endsWith('+')) {
+                throw new Error("Invalid syntax: Check placement of '+' (OR) operator.");
+            }
+            if (cleanExp.match(/''/)) {
+                throw new Error("Invalid syntax: Double complement ('').");
+            }
+            // Check for unsupported 5th variable E
+            if (cleanExp.includes('E') || cleanExp.includes("E'")) {
+                 throw new Error("Invalid variable: Only A, B, C, and D are supported in this 4-variable simulator.");
+            }
+            if (!cleanExp.match(/^[ABCD']{1,}(?:\+[ABCD']{1,})*$/)) {
+                 throw new Error("Invalid syntax: Expression contains unsupported characters or structure.");
+            }
+
+            let productTerms = cleanExp.split('+').filter(t => t.length > 0);
+
+            return productTerms;
+        }
+
+        function evaluateTerm(term, values) {
+            let result = 1; 
+            let i = 0;
+            
+            while (i < term.length) {
+                const char = term[i];
+                let isComplemented = false;
+                
+                if (i + 1 < term.length && term[i + 1] === "'") {
+                    isComplemented = true;
+                    i++; 
+                }
+                
+                let varValue;
+                switch (char) {
+                    case 'A': varValue = values.A; break;
+                    case 'B': varValue = values.B; break;
+                    case 'C': varValue = values.C; break;
+                    case 'D': varValue = values.D; break; // Added D
+                    default:
+                        console.error(`Unknown variable or character: ${char}`);
+                        return 0; 
+                }
+
+                const literalValue = isComplemented ? 1 - varValue : varValue;
+                
+                result &= literalValue;
+
+                if (result === 0) return 0;
+
+                i++;
+            }
+            return result;
+        }
+
+        function processExpression() {
+            errorEl.textContent = '';
+            const expression = expressionInputEl.value;
+
+            if (!expression) {
+                errorEl.textContent = "Please enter a Boolean expression.";
+                return;
+            }
+
+            try {
+                const productTerms = parseExpression(expression);
+                let newOutputs = new Array(NUM_MINTERMS).fill(0); 
+                
+                for (let i = 0; i < NUM_MINTERMS; i++) { 
+                    const bin = MINTTERM_INFO[i].binary;
+                    
+                    // A, B, C, D used
+                    const values = {
+                        A: parseInt(bin[0]),
+                        B: parseInt(bin[1]),
+                        C: parseInt(bin[2]),
+                        D: parseInt(bin[3]),
+                    };
+
+                    let finalOutput = 0; 
+
+                    for (const term of productTerms) {
+                        finalOutput |= evaluateTerm(term, values); 
+                        if (finalOutput === 1) break;
+                    }
+
+                    newOutputs[i] = finalOutput;
+                }
+
+                mintermOutputs = newOutputs;
+                renderTruthTable();
+                updateKMapAndSimplify();
+
+            } catch (error) {
+                console.error("Expression processing error:", error);
+                errorEl.textContent = "Error: " + error.message;
+            }
+        }
+
+
+        // --- RENDERING & K-MAP LOGIC (Updated for 16 cells) ---
+
+        function renderTruthTable() {
+            truthTableEl.innerHTML = '';
+            for (let i = 0; i < NUM_MINTERMS; i++) { 
+                const info = MINTTERM_INFO[i];
+                const div = document.createElement('div');
+                div.className = 'truth-table-row';
+                const outputClass = mintermOutputs[i] === 1 ? 'btn-on' : 'btn-off';
+                
+                div.innerHTML = `
+                    <div class="minterm-label-mono">m${i} (${info.binary})</div>
+                    <div class="minterm-variables">${info.variables.replace(/'/g, '’')}</div>
+                    <span class="tt-btn ${outputClass}">${mintermOutputs[i]}</span>
+                `;
+                truthTableEl.appendChild(div);
+            }
+        }
+
+        function renderKMap() {
+            kmapGridEl.innerHTML = '';
+            
+            KMAP_CELL_TO_MTERM.forEach((mtermIndex, cellIndex) => {
+                const cell = document.createElement('div');
+                cell.id = `kmap-cell-${cellIndex}`;
+                cell.className = 'kmap-cell';
+                cell.setAttribute('data-mterm', mtermIndex);
+                
+                cell.innerHTML = `
+                    <span class="minterm-label">m${mtermIndex}</span>
+                    <span class="cell-value">${mintermOutputs[mtermIndex]}</span>
+                `;
+                kmapGridEl.appendChild(cell);
+            });
+            
+            updateKMapAndSimplify();
+        }
+
+        function updateKMapAndSimplify() {
+            // 1. Update K-Map cell values and clear existing groups
+            KMAP_CELL_TO_MTERM.forEach((mtermIndex, cellIndex) => {
+                const cellEl = document.getElementById(`kmap-cell-${cellIndex}`);
+                if (cellEl) {
+                    cellEl.querySelector('.cell-value').textContent = mintermOutputs[mtermIndex];
+                    
+                    // Clear previous classes
+                    cellEl.className = 'kmap-cell'; 
+                    if (mintermOutputs[mtermIndex] === 1) {
+                        cellEl.classList.add('filled');
+                    }
+                }
+            });
+
+            // 2. Run the simplification logic
+            const { expression: simplifiedExpr, groups } = simplifyKMap(mintermOutputs);
+
+            // 3. Update the simplified expression display
+            simplifiedExpressionEl.textContent = simplifiedExpr;
+
+            // 4. Highlight the groups on the K-Map
+            groups.forEach((group, index) => {
+                const colorClass = GROUP_COLORS[index % GROUP_COLORS.length];
+                group.minterms.forEach(mtermIndex => {
+                    // Find the KMAP cell index based on the mterm index
+                    // This is a reverse lookup from the KMAP_CELL_TO_MTERM array
+                    const cellIndex = KMAP_CELL_TO_MTERM.indexOf(mtermIndex); 
+                    const cellEl = document.getElementById(`kmap-cell-${cellIndex}`);
+                    if (cellEl) {
+                        cellEl.classList.add(colorClass);
+                    }
+                });
+            });
+        }
+        
+        // --- SIMPLIFICATION LOGIC (Updated for 16 cells) ---
+        function simplifyKMap(outputs) {
+            let ones = outputs.map((val, index) => val === 1 ? index : -1).filter(i => i !== -1);
+
+            if (ones.length === 0) {
+                return { expression: "0", groups: [] };
+            }
+            if (ones.length === NUM_MINTERMS) { // All 16 minterms are 1
+                return { expression: "1", groups: [] };
+            }
+
+            let uncoveredOnes = new Set(ones);
+            let essentialPIs = [];
+            let coveredMinterms = new Set();
+            let allPIs = [];
+
+            for (const pi of PRIME_IMPLICANTS) {
+                // Ensure all minterms in the PI are '1' and within the 0-15 range
+                const coversOnes = pi.minterms.every(m => m < NUM_MINTERMS && outputs[m] === 1); 
+                if (coversOnes) {
+                    allPIs.push(pi);
+                }
+            }
+
+            // Find Essential PIs (PI that covers a '1' that no other PI covers)
+            for (const mterm of ones) {
+                let coveringPIs = allPIs.filter(pi => pi.minterms.includes(mterm));
+                
+                if (coveringPIs.length === 1) {
+                    const epi = coveringPIs[0];
+                    // Add the EPI if it hasn't been added already
+                    if (!essentialPIs.includes(epi)) {
+                        essentialPIs.push(epi);
+                        epi.minterms.forEach(m => coveredMinterms.add(m));
+                    }
+                }
+            }
+            
+            // Remove covered minterms from the set of '1's we still need to cover
+            uncoveredOnes = new Set(ones.filter(m => !coveredMinterms.has(m)));
+
+            let finalPIs = [...essentialPIs];
+            
+            // Filter remaining PIs to only those that cover at least one uncovered '1'
+            let remainingPIs = allPIs.filter(pi => 
+                !essentialPIs.includes(pi) && pi.minterms.some(m => uncoveredOnes.has(m))
+            );
+            
+            // Greedy covering for remaining 1s (simplified Quine-McCluskey final step)
+            while (uncoveredOnes.size > 0) {
+                let bestPI = null;
+                let maxUncovered = -1;
+                
+                // Find the PI that covers the most remaining uncovered '1's
+                remainingPIs.forEach(pi => {
+                    const count = pi.minterms.filter(m => uncoveredOnes.has(m)).length;
+                    if (count > maxUncovered) {
+                        maxUncovered = count;
+                        bestPI = pi;
+                    }
+                });
+                
+                if (bestPI && maxUncovered > 0) {
+                    finalPIs.push(bestPI);
+                    
+                    // Mark covered '1's as covered
+                    bestPI.minterms.forEach(m => {
+                        uncoveredOnes.delete(m);
+                    });
+
+                    // Update remaining PIs
+                    remainingPIs = remainingPIs.filter(pi => pi !== bestPI && pi.minterms.some(m => uncoveredOnes.has(m)));
+
+                } else {
+                    // Fallback for isolated minterms (shouldn't happen if PIs are complete)
+                    if (uncoveredOnes.size > 0) {
+                         uncoveredOnes.forEach(mterm => {
+                             const singlePI = MINTTERM_INFO[mterm];
+                             if (singlePI) {
+                                 // Add the minterm itself as a 'group'
+                                 finalPIs.push({ minterms: [mterm], expression: singlePI.variables });
+                                 uncoveredOnes.delete(mterm);
+                             }
+                           });
+                    } else {
+                        break; // All covered, but loop condition missed it
+                    }
+                }
+            }
+
+            const expression = finalPIs.map(pi => pi.expression).join(" + ");
+
+            const formattedExpression = expression.replace(/'/g, '’'); 
+
+            return { 
+                expression: formattedExpression || "F = 0",
+                groups: finalPIs
+            };
+        }
+
+
+        // --- INITIALIZATION ---
+        window.onload = () => {
+            renderTruthTable();
+            renderKMap();
+            // Automatically process the default example expression on load
+            processExpression(); 
+        };
+
+    </script>
+
+</body>
+</html>

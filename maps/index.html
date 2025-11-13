@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bengaluru Garbage Route Planner</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="map"></div>
+    <div id="sidebar">
+        <h1>Bengaluru Route Planner 🗑️</h1>
+        <p>Click on the map to place **Garbage Piles** (markers).</p>
+        <button id="calculate-btn">Calculate Best Route (TSP)</button>
+        <div id="info">
+            <h2>Collection Status:</h2>
+            <p id="status">Place at least 2 markers to plan the route.</p>
+            <ol id="route-list"></ol>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
