@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Pathfinding Maze Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --grid-size: 15; /* Defined in JS, but useful for CSS reference */
+            --cell-size: 30px;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background */
+        }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(var(--grid-size), var(--cell-size));
+            grid-template-rows: repeat(var(--grid-size), var(--cell-size));
+            border: 4px solid #3b82f6;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+        }
+        .cell {
+            width: var(--cell-size);
+            height: var(--cell-size);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 14px;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+        .cell.wall { background-color: #21262d; }
+        .cell.start { background-color: #10b981; color: white; } /* Emerald Green */
+        .cell.goal { background-color: #ef4444; color: white; } /* Red */
+        .cell.obstacle { background-color: #f59e0b; color: #1f2937; } /* Amber Orange - High Cost */
+        .cell.path { background-color: #3b82f6; color: white; transform: scale(0.9); border-radius: 4px; } /* Blue - Found Path */
+        .cell.open-list { background-color: rgba(59, 130, 246, 0.2); } /* Faded blue for checked cells (optional) */
+        .cell.closed-list { background-color: rgba(59, 130, 246, 0.1); } /* More faded blue */
+
+        /* Responsive adjustments */
+        @media (max-width: 640px) {
+            :root {
+                --cell-size: 20px;
+            }
+        }
+    </style>
+</head>
+<body class="p-4 flex flex-col items-center min-h-screen">
+
+    <div class="max-w-xl w-full">
+        <h1 class="text-4xl font-extrabold text-white mb-2 text-center">AI Maze Runner (A*)</h1>
+        <p class="text-sm text-gray-400 mb-6 text-center">Finds the optimal path from **S** to **G**, avoiding **Obstacle Points** (orange) unless necessary.</p>
+
+        <div id="status-message" class="bg-gray-800 text-white p-3 rounded-lg shadow-md mb-4 text-sm">
+            Ready to solve! Click "Solve Maze" to find the path.
+        </div>
+
+        <div id="grid-container" class="grid-container mx-auto rounded-lg overflow-hidden">
+            <!-- Grid cells will be injected here by JavaScript -->
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-4 mt-6">
+            <button id="generate-button" class="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 shadow-xl shadow-green-900/50">
+                Generate New Maze
+            </button>
+            <button id="solve-button" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-200 shadow-xl shadow-blue-900/50 disabled:bg-gray-500" disabled>
+                Solve Maze (A*)
+            </button>
+        </div>
+
+        <div class="mt-8 p-4 bg-gray-800 rounded-lg text-sm">
+            <h3 class="text-xl font-semibold text-white mb-2">Key:</h3>
+            <ul class="space-y-1 text-gray-300">
+                <li><span class="inline-block w-4 h-4 rounded bg-emerald-500 mr-2"></span> **S**: Start</li>
+                <li><span class="inline-block w-4 h-4 rounded bg-red-500 mr-2"></span> **G**: Goal</li>
+                <li><span class="inline-block w-4 h-4 rounded bg-amber-500 mr-2"></span> **Obstacle Point** (Cost: 10)</li>
+                <li><span class="inline-block w-4 h-4 rounded bg-blue-500 mr-2"></span> **Final Path** (Optimal route)</li>
+                <li><span class="inline-block w-4 h-4 rounded bg-gray-700 mr-2"></span> **Wall** (Impassable)</li>
+                <li><span class="inline-block w-4 h-4 rounded bg-gray-900 mr-2"></span> **Normal Path** (Cost: 1)</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // --- Configuration ---
+        const GRID_SIZE = 15;
+        const WALL_DENSITY = 0.3;
+        const OBSTACLE_DENSITY = 0.1;
+        const OBSTACLE_COST = 10;
+        const NORMAL_COST = 1;
+
+        // Global state
+        let grid = [];
+        let startNode = null;
+        let goalNode = null;
+        let isSolving = false;
+
+        // Get DOM elements
+        const gridContainer = document.getElementById('grid-container');
+        const solveButton = document.getElementById('solve-button');
+        const generateButton = document.getElementById('generate-button');
+        const statusMessage = document.getElementById('status-message');
+
+        // Set CSS variable for grid size
+        document.documentElement.style.setProperty('--grid-size', GRID_SIZE);
+
+        /**
+         * Represents a single cell/node in the grid for the A* algorithm.
+         */
+        class Node {
+            constructor(x, y, type) {
+                this.x = x;
+                this.y = y;
+                this.type = type; // 'normal', 'wall', 'start', 'goal', 'obstacle'
+
+                // A* specific properties
+                this.g = Infinity; // Cost from start to current node
+                this.h = 0;        // Estimated cost from current node to goal (Heuristic)
+                this.f = Infinity; // Total cost (f = g + h)
+                this.parent = null; // Parent node to reconstruct path
+            }
+
+            getCost() {
+                switch (this.type) {
+                    case 'wall':
+                        return Infinity;
+                    case 'obstacle':
+                        return OBSTACLE_COST;
+                    default: // 'normal', 'start', 'goal'
+                        return NORMAL_COST;
+                }
+            }
+        }
+
+        /**
+         * Manhattan distance heuristic.
+         * @param {Node} nodeA
+         * @param {Node} nodeB
+         * @returns {number}
+         */
+        function heuristic(nodeA, nodeB) {
+            return Math.abs(nodeA.x - nodeB.x) + Math.abs(nodeA.y - nodeB.y);
+        }
+
+        /**
+         * Generates the initial grid with random walls and points.
+         */
+        function generateGrid() {
+            grid = [];
+            gridContainer.innerHTML = '';
+            solveButton.disabled = true;
+            statusMessage.textContent = 'Generating maze...';
+
+            // 1. Initialize all nodes
+            for (let y = 0; y < GRID_SIZE; y++) {
+                grid[y] = [];
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const node = new Node(x, y, 'normal');
+                    grid[y][x] = node;
+
+                    // Create and append the DOM element
+                    const cellEl = document.createElement('div');
+                    cellEl.classList.add('cell');
+                    cellEl.dataset.x = x;
+                    cellEl.dataset.y = y;
+                    gridContainer.appendChild(cellEl);
+                }
+            }
+
+            // 2. Add random walls
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    if (Math.random() < WALL_DENSITY) {
+                        grid[y][x].type = 'wall';
+                    }
+                }
+            }
+
+            // 3. Add random obstacle points
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    if (grid[y][x].type === 'normal' && Math.random() < OBSTACLE_DENSITY) {
+                        grid[y][x].type = 'obstacle';
+                    }
+                }
+            }
+
+            // 4. Place Start (S) and Goal (G)
+            // Ensure S and G are not walls or obstacles initially
+            let startSet = false;
+            let goalSet = false;
+
+            while (!startSet) {
+                const x = Math.floor(Math.random() * GRID_SIZE);
+                const y = Math.floor(Math.random() * GRID_SIZE);
+                if (grid[y][x].type !== 'wall' && grid[y][x].type !== 'obstacle') {
+                    startNode = grid[y][x];
+                    startNode.type = 'start';
+                    startSet = true;
+                }
+            }
+
+            while (!goalSet) {
+                const x = Math.floor(Math.random() * GRID_SIZE);
+                const y = Math.floor(Math.random() * GRID_SIZE);
+                if (grid[y][x].type !== 'wall' && grid[y][x].type !== 'obstacle' && grid[y][x] !== startNode) {
+                    goalNode = grid[y][x];
+                    goalNode.type = 'goal';
+                    goalSet = true;
+                }
+            }
+
+            // 5. Initial visualization update
+            updateGridVisualization();
+            statusMessage.textContent = 'Maze generated successfully. Click "Solve Maze" to find the optimal path.';
+            solveButton.disabled = false;
+        }
+
+        /**
+         * Updates the visual representation of the grid based on the Node types.
+         */
+        function updateGridVisualization(path = []) {
+            gridContainer.querySelectorAll('.cell').forEach(cellEl => {
+                const x = parseInt(cellEl.dataset.x);
+                const y = parseInt(cellEl.dataset.y);
+                const node = grid[y][x];
+
+                // Clear previous state classes
+                cellEl.className = 'cell';
+
+                // Apply current type class
+                cellEl.classList.add(node.type);
+
+                // Add text labels
+                if (node.type === 'start') cellEl.textContent = 'S';
+                else if (node.type === 'goal') cellEl.textContent = 'G';
+                else cellEl.textContent = '';
+
+                // Apply path class if it's part of the final path
+                if (path.includes(node)) {
+                    cellEl.classList.add('path');
+                    cellEl.textContent = ''; // Clear text for path to emphasize line
+                }
+            });
+        }
+
+        /**
+         * Implements the A* pathfinding algorithm.
+         */
+        async function solveMazeAStar() {
+            if (isSolving || !startNode || !goalNode) return;
+            isSolving = true;
+            solveButton.disabled = true;
+            generateButton.disabled = true;
+            statusMessage.textContent = 'AI is searching for the optimal path...';
+
+            // Reset all node properties
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const node = grid[y][x];
+                    node.g = Infinity;
+                    node.f = Infinity;
+                    node.parent = null;
+                }
+            }
+
+            // Priority Queue (using a simple array for demonstration simplicity)
+            let openList = [];
+            let closedList = new Set();
+
+            startNode.g = 0;
+            startNode.h = heuristic(startNode, goalNode);
+            startNode.f = startNode.g + startNode.h;
+            openList.push(startNode);
+
+            const directions = [[0, 1], [0, -1], [1, 0], [-1, 0]]; // N, S, E, W
+
+            while (openList.length > 0) {
+                // Find node with the lowest F score in the open list
+                openList.sort((a, b) => a.f - b.f);
+                const currentNode = openList.shift(); // Get and remove the best node
+
+                // Check if we reached the goal
+                if (currentNode === goalNode) {
+                    const finalPath = reconstructPath(currentNode);
+                    updateGridVisualization(finalPath);
+                    const totalCost = currentNode.g;
+                    const obstacleCount = finalPath.filter(n => n.type === 'obstacle').length;
+
+                    statusMessage.textContent = `Path found! Total Cost: ${totalCost}. Obstacles Traversed: ${obstacleCount}.`;
+                    isSolving = false;
+                    solveButton.disabled = true;
+                    generateButton.disabled = false;
+                    return;
+                }
+
+                closedList.add(currentNode);
+
+                // Check neighbors
+                for (const [dx, dy] of directions) {
+                    const nx = currentNode.x + dx;
+                    const ny = currentNode.y + dy;
+
+                    // Bounds check
+                    if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) continue;
+
+                    const neighbor = grid[ny][nx];
+
+                    // Skip walls or already processed nodes
+                    if (neighbor.type === 'wall' || closedList.has(neighbor)) continue;
+
+                    // Calculate cost to reach the neighbor
+                    const tentativeG = currentNode.g + neighbor.getCost();
+
+                    // If this path to neighbor is better than any previous one
+                    if (tentativeG < neighbor.g) {
+                        neighbor.parent = currentNode;
+                        neighbor.g = tentativeG;
+                        neighbor.h = heuristic(neighbor, goalNode);
+                        neighbor.f = neighbor.g + neighbor.h;
+
+                        if (!openList.includes(neighbor)) {
+                            openList.push(neighbor);
+                        }
+                    }
+                }
+            }
+
+            // If openList is empty and goal was not reached
+            statusMessage.textContent = 'No path found! The maze might be blocked or the path is too costly.';
+            isSolving = false;
+            solveButton.disabled = false;
+            generateButton.disabled = false;
+        }
+
+        /**
+         * Reconstructs the path from the goal node back to the start node.
+         * @param {Node} node
+         * @returns {Node[]}
+         */
+        function reconstructPath(node) {
+            const path = [];
+            let current = node;
+            while (current.parent) {
+                // Don't include the start/goal in the 'path' class
+                if (current.type !== 'start' && current.type !== 'goal') {
+                    path.unshift(current);
+                }
+                current = current.parent;
+            }
+            return path;
+        }
+
+        // --- Event Listeners and Initialization ---
+
+        generateButton.addEventListener('click', generateGrid);
+        solveButton.addEventListener('click', solveMazeAStar);
+
+        // Initial setup
+        generateGrid();
+    </script>
+</body>
+</html>
